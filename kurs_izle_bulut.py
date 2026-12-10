@@ -18,7 +18,12 @@ def ayar_oku():
     # Bilgiler koda degil, GitHub "Secrets" icinde saklanir.
     a = {"telegram_bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
          "telegram_chat_id": os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
-         "il": "Ankara", "aranan_kelime": "Haf"}
+         "il": "Ankara", "aranan_kelime": "Haf",
+         # WhatsApp (Meta Cloud API) tamamen istege bagli; eksikse atlanir.
+         "wa_token": os.environ.get("WHATSAPP_TOKEN", "").strip(),
+         "wa_phone_id": os.environ.get("WHATSAPP_PHONE_ID", "").strip(),
+         "wa_to": os.environ.get("WHATSAPP_TO", "").strip().lstrip("+").replace(" ", ""),
+         "wa_template": os.environ.get("WHATSAPP_TEMPLATE", "hello_world").strip()}
     if not a["telegram_bot_token"] or not a["telegram_chat_id"]:
         sys.exit("HATA: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID Secret olarak eklenmemis.")
     return a
@@ -31,6 +36,41 @@ def telegram(a, metin):
         urllib.request.urlopen(urllib.request.Request(url, veri), timeout=20).read()
     except Exception as e:
         yaz(f"Telegram gonderilemedi: {e}")
+
+
+def _wa_gonder(a, govde):
+    url = f"https://graph.facebook.com/v21.0/{a['wa_phone_id']}/messages"
+    veri = json.dumps({"messaging_product": "whatsapp", "to": a["wa_to"], **govde}).encode()
+    istek = urllib.request.Request(url, veri, {"Authorization": "Bearer " + a["wa_token"],
+                                              "Content-Type": "application/json"})
+    urllib.request.urlopen(istek, timeout=20).read()
+
+
+def whatsapp(a, metin):
+    """Once duz metin dener (24 saatlik pencere aciksa gider, ucretsiz).
+    Olmazsa onayli sablonla gonderir. Hata olursa sadece loga yazar, program durmaz."""
+    if not (a["wa_token"] and a["wa_phone_id"] and a["wa_to"]):
+        return
+    try:
+        _wa_gonder(a, {"type": "text", "text": {"body": metin[:4000]}})
+        return
+    except Exception as e:
+        yaz(f"WhatsApp duz metin olmadi ({type(e).__name__}); sablon deneniyor.")
+    try:
+        if a["wa_template"] == "hello_world":
+            sablon = {"name": "hello_world", "language": {"code": "en_US"}}
+        else:
+            tek = " | ".join(metin.split("\n"))[:900]
+            sablon = {"name": a["wa_template"], "language": {"code": "tr"},
+                      "components": [{"type": "body", "parameters": [{"type": "text", "text": tek}]}]}
+        _wa_gonder(a, {"type": "template", "template": sablon})
+    except Exception as e:
+        yaz(f"WhatsApp gonderilemedi: {type(e).__name__}")
+
+
+def bildir(a, metin):
+    telegram(a, metin)
+    whatsapp(a, metin)
 
 
 def kurslari_cek(page, il, kelime):
@@ -105,7 +145,7 @@ def main():
         hata += 1
         durum["_hata"] = hata
         if hata == 6:  # yaklasik yarim saat ust uste basarisiz
-            telegram(a, "Uyari: Kurs sitesine ust uste ulasilamadi (bulut). Kontrol edin.")
+            bildir(a, "Uyari: Kurs sitesine ust uste ulasilamadi (bulut). Kontrol edin.")
         json.dump(durum, open(DURUM, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         sys.exit(1)
     durum["_hata"] = 0
@@ -115,15 +155,15 @@ def main():
         bos = bos_yer_var(k["kontenjan"])
         if onceki is None:
             if bos:
-                telegram(a, mesaj(k, "YENI KURS, BOS YER VAR!"))
+                bildir(a, mesaj(k, "YENI KURS, BOS YER VAR!"))
             elif not ilk_calisma:
-                telegram(a, mesaj(k, "Yeni kurs acildi ama kontenjan dolu."))
+                bildir(a, mesaj(k, "Yeni kurs acildi ama kontenjan dolu."))
         elif not onceki["bos"] and bos:
-            telegram(a, mesaj(k, "BOS YER ACILDI!"))
+            bildir(a, mesaj(k, "BOS YER ACILDI!"))
         durum[k["no"]] = {"bos": bos, "kontenjan": k["kontenjan"]}
     if ilk_calisma:
         ozet = "\n".join(f"- {k['ilce']}: {k['ad']} ({k['kontenjan']})" for k in kurslar) or "Su an hic hafizlik kursu yok."
-        telegram(a, "Bulut surumu basladi. Su anki durum:\n" + ozet)
+        bildir(a, "Bulut surumu basladi. Su anki durum:\n" + ozet)
         durum["_ilk"] = True
     json.dump(durum, open(DURUM, "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=True)
 
