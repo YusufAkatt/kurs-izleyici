@@ -23,7 +23,7 @@ def ayar_oku():
          "wa_token": os.environ.get("WHATSAPP_TOKEN", "").strip(),
          "wa_phone_id": os.environ.get("WHATSAPP_PHONE_ID", "").strip(),
          "wa_to": os.environ.get("WHATSAPP_TO", "").strip().lstrip("+").replace(" ", ""),
-         "wa_template": os.environ.get("WHATSAPP_TEMPLATE", "hello_world").strip()}
+         "wa_template": (os.environ.get("WHATSAPP_TEMPLATE") or "hello_world").strip()}
     if not a["telegram_bot_token"] or not a["telegram_chat_id"]:
         sys.exit("HATA: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID Secret olarak eklenmemis.")
     return a
