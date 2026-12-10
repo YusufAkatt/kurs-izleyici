@@ -1,0 +1,35 @@
+name: Kurs izle
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: kurs-izle
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tarayiciyi kur
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Kurslari kontrol et
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python kurs_izle_bulut.py
+      - name: Durumu kaydet
+        if: always()
+        run: |
+          git config user.name "kurs-bot"
+          git config user.email "kurs-bot@users.noreply.github.com"
+          git add durum.json || true
+          git diff --cached --quiet || (git commit -m "durum" && git pull --rebase -q && git push)
