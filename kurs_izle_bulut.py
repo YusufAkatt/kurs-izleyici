@@ -62,6 +62,13 @@ def kurslari_cek(page, il, kelime):
     return sonuc
 
 
+def kisitli_mi(k):
+    t = (k["yer"] + " " + k["ad"] + " " + k["kurum"]).replace("İ", "i").replace("I", "i").lower()
+    for a, b in (("ı","i"),("ö","o"),("ü","u"),("ş","s"),("ğ","g"),("ç","c")):
+        t = t.replace(a, b)
+    return any(x in t for x in ("sadece","kendi ogrenci","ogrencileri","yalnizca","basvuru yapabilir"))
+
+
 def bos_yer_var(kontenjan):
     try:
         dolu, toplam = [int(x) for x in kontenjan.replace(" ", "").split("/")]
@@ -88,7 +95,8 @@ def main():
         for deneme in range(2):
             try:
                 kurslar = [k for k in kurslari_cek(sayfa, a["il"], a["aranan_kelime"])
-                           if "hafız" in k["ad"].lower() or "hafiz" in k["ad"].lower()]
+                           if ("hafız" in k["ad"].lower() or "hafiz" in k["ad"].lower())
+                           and not kisitli_mi(k)]
                 break
             except Exception as e:
                 yaz(f"Hata (deneme {deneme+1}): {e}")
